@@ -38,8 +38,11 @@ mcp-deepinfra/
 4. Set up your DeepInfra API key:
    Create a `.env` file in the project root:
    ```
-   DEEPINFRA_API_KEY=your_api_key_here
+   DEEPINFRA_TOKEN=your_api_key_here
    ```
+   `DEEPINFRA_TOKEN` is DeepInfra's documented variable name; the legacy `DEEPINFRA_API_KEY` is also
+   accepted. If no key is set, the server still starts and lists tools — individual tool calls then
+   return a clear "no API key configured" message instead of crashing the server.
 
 ## Configuration
 
@@ -47,27 +50,34 @@ You can configure which tools are enabled and set default models for each tool u
 
 - `ENABLED_TOOLS`: Comma-separated list of tools to enable. Use "all" to enable all tools (default: "all"). Example: `ENABLED_TOOLS=generate_image,text_generation,embeddings`
 
-- `MODEL_GENERATE_IMAGE`: Default model for image generation (default: "Bria/Bria-3.2")
+All default models below are verified present (and not deprecated) in the live DeepInfra catalog
+(`GET https://api.deepinfra.com/models/list`).
 
-- `MODEL_TEXT_GENERATION`: Default model for text generation (default: "meta-llama/Llama-2-7b-chat-hf")
+- `MODEL_GENERATE_IMAGE`: Default model for image generation (default: "black-forest-labs/FLUX-1-schnell")
 
-- `MODEL_EMBEDDINGS`: Default model for embeddings (default: "sentence-transformers/all-MiniLM-L6-v2")
+- `MODEL_TEXT_GENERATION`: Default model for text generation (default: "meta-llama/Meta-Llama-3.1-8B-Instruct")
 
-- `MODEL_SPEECH_RECOGNITION`: Default model for speech recognition (default: "openai/whisper-large-v3")
+- `MODEL_EMBEDDINGS`: Default model for embeddings (default: "BAAI/bge-m3")
 
-- `MODEL_ZERO_SHOT_IMAGE_CLASSIFICATION`: Default model for zero-shot image classification (default: "openai/gpt-4o-mini")
+- `MODEL_SPEECH_RECOGNITION`: Default model for speech recognition (default: "openai/whisper-large-v3-turbo")
 
-- `MODEL_OBJECT_DETECTION`: Default model for object detection (default: "openai/gpt-4o-mini")
+- `MODEL_ZERO_SHOT_IMAGE_CLASSIFICATION`: Default model (default: "google/gemma-3-12b-it")
 
-- `MODEL_IMAGE_CLASSIFICATION`: Default model for image classification (default: "openai/gpt-4o-mini")
+- `MODEL_OBJECT_DETECTION`: Default model for object detection (default: "google/gemma-3-12b-it")
 
-- `MODEL_TEXT_CLASSIFICATION`: Default model for text classification (default: "microsoft/DialoGPT-medium")
+- `MODEL_IMAGE_CLASSIFICATION`: Default model for image classification (default: "google/gemma-3-12b-it")
 
-- `MODEL_TOKEN_CLASSIFICATION`: Default model for token classification (default: "microsoft/DialoGPT-medium")
+- `MODEL_TEXT_CLASSIFICATION`: Default model for text classification (default: "meta-llama/Meta-Llama-3.1-8B-Instruct")
 
-- `MODEL_FILL_MASK`: Default model for fill mask (default: "microsoft/DialoGPT-medium")
+- `MODEL_TOKEN_CLASSIFICATION`: Default model for token classification (default: "meta-llama/Meta-Llama-3.1-8B-Instruct")
+
+- `MODEL_FILL_MASK`: Default model for fill mask (default: "meta-llama/Meta-Llama-3.1-8B-Instruct")
 
 The tools always use the models specified via environment variables. Model selection is configured at startup time through the environment variables listed above.
+
+> Note: DeepInfra does not host dedicated object-detection / image-classification / text-classification /
+> token-classification / fill-mask endpoints. Those tools are **LLM-powered** — they use a vision or text
+> model to produce the analysis — rather than a purpose-built classifier.
 
 ## Running the Server
 
@@ -104,9 +114,9 @@ For Claude Desktop, add to your `claude_desktop_config.json`:
 
 This server provides the following MCP tools:
 
-- `generate_image`: Generate an image from a text prompt. Returns the URL of the generated image.
+- `generate_image`: Generate an image from a text prompt. Returns the generated image (base64), since the DeepInfra images API returns image data rather than a URL.
 - `text_generation`: Generate text completion from a prompt.
-- `embeddings`: Generate embeddings for a list of input texts.
+- `embeddings`: Generate embeddings for a list of input texts. Returns a structured object with the model, count, dimensions, and the embedding vectors.
 - `speech_recognition`: Transcribe audio from a URL to text using Whisper model.
 - `zero_shot_image_classification`: Classify an image into provided candidate labels using vision model.
 - `object_detection`: Detect and describe objects in an image using multimodal model.

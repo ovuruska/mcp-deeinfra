@@ -1,6 +1,69 @@
 """Tests for MCP DeepInfra server initialization and tool listing."""
 
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
 import pytest
+
+
+def test_server_starts_and_lists_tools_without_key():
+    """The server must start and answer tools/list even when no API key is configured.
+
+    Regression test: the server previously raised at import time when the key was missing,
+    which crashed startup and blocked tools/list entirely.
+    """
+    project_root = Path(__file__).parent.parent
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("DEEPINFRA_TOKEN", "DEEPINFRA_API_KEY")}
+    env["PYTHONPATH"] = str(project_root / "src")
+
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "mcp_deepinfra.server"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, cwd=str(project_root), env=env,
+    )
+    try:
+        # If the server crashed at import, it would have exited by now.
+        time.sleep(0.5)
+        assert proc.poll() is None, "server exited during startup without an API key"
+
+        def rpc(method, params=None, req_id=None):
+            msg = {"jsonrpc": "2.0", "method": method, "params": params or {}}
+            if req_id is not None:
+                msg["id"] = req_id
+            proc.stdin.write(json.dumps(msg) + "\n")
+            proc.stdin.flush()
+
+        rpc("initialize", {"protocolVersion": "2024-11-05", "capabilities": {},
+                           "clientInfo": {"name": "t", "version": "1"}}, req_id=1)
+        rpc("notifications/initialized")
+        rpc("tools/list", req_id=2)
+
+        deadline = time.monotonic() + 15
+        tools_result = None
+        while time.monotonic() < deadline:
+            line = proc.stdout.readline()
+            if line == "":
+                break
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            msg = json.loads(line)
+            if msg.get("id") == 2:
+                tools_result = msg
+                break
+
+        assert tools_result is not None, "no tools/list response without a key"
+        assert "result" in tools_result, tools_result
+        names = {t["name"] for t in tools_result["result"]["tools"]}
+        assert "generate_image" in names and "embeddings" in names
+    finally:
+        proc.terminate()
+        proc.wait()
 
 
 class TestServerInitialization:

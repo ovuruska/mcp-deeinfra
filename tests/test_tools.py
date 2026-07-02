@@ -23,10 +23,11 @@ class TestTools:
             content = response["result"]["content"]
             assert isinstance(content, list)
             assert len(content) > 0
-            assert content[0]["type"] == "text"
-            # Should contain image URL or error message
-            result_text = content[0]["text"]
-            assert isinstance(result_text, str)
+            # On success the tool returns an image; without a valid key it returns a text error.
+            assert content[0]["type"] in ("image", "text")
+            if content[0]["type"] == "image":
+                assert content[0].get("data")  # base64 image payload
+                assert content[0].get("mimeType", "").startswith("image/")
 
     def test_text_generation(self, mcp_server):
         """Test text generation tool."""

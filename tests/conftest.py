@@ -3,6 +3,7 @@
 import json
 import os
 import pytest
+import select
 import subprocess
 import sys
 import time
@@ -35,8 +36,12 @@ def mcp_server():
             self.process = process
             self.request_id = 1
 
-        def send_request(self, method: str, params: Dict[str, Any] = None) -> Dict[str, Any]:
-            """Send a JSON-RPC request to the server."""
+        def send_request(self, method: str, params: Dict[str, Any] = None, timeout: float = 30.0) -> Dict[str, Any]:
+            """Send a JSON-RPC request to the server and wait for its response.
+
+            Raises RuntimeError instead of hanging forever if the server exits or does not
+            respond within ``timeout`` seconds.
+            """
             request = {
                 "jsonrpc": "2.0",
                 "id": self.request_id,
@@ -49,9 +54,20 @@ def mcp_server():
             self.process.stdin.write(json.dumps(request) + "\n")
             self.process.stdin.flush()
 
-            # Read response (skip any log lines)
+            # Read response (skip any log lines), guarding against server crashes / no output.
+            deadline = time.monotonic() + timeout
             while True:
-                line = self.process.stdout.readline().strip()
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise RuntimeError(f"Timed out waiting for response to {method!r}")
+                ready, _, _ = select.select([self.process.stdout], [], [], remaining)
+                if not ready:
+                    continue
+                line = self.process.stdout.readline()
+                if line == "":  # EOF: the server process closed stdout (likely crashed)
+                    rc = self.process.poll()
+                    raise RuntimeError(f"Server exited (code {rc}) before responding to {method!r}")
+                line = line.strip()
                 if line.startswith('{'):
                     try:
                         return json.loads(line)
